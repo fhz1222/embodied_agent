@@ -2,6 +2,8 @@
 
 Dec 2, 2026 · @Celia
 
+> 版本说明：文中“V1.0 发布”指软件的首个发布版本；方案文档本身的版本写作“方案 V1.0 / V1.1”。
+
 ## 一、项目定位与核心问题
 
 本项目研究长时序机器人任务中 Agent 的可靠执行、失败检测与自主恢复，并用可复现的对比实验验证效果。仿真是实验环境，MCP 是接入方式，VLA 是后续扩展，三者都不是核心。
@@ -68,11 +70,32 @@ V1.0 发布时，交付一个可复现的开源仓库：核心闭环跑在物理
 
 ## 三、系统架构
 
-保留 V1.0 的分层设计，在 Agent 内部增加 Observer、Belief State、Action Guard 和 Recovery，并把 Evaluator 从 Agent 的反馈链路中完全隔开。
+保留方案 V1.0 的分层设计，在 Agent 内部增加 Observer、Belief State、Action Guard 和 Recovery，并把 Evaluator 从 Agent 的反馈链路中完全隔开。
 
-&#91;embedded content: V1.1 系统架构 · Agent 闭环、Skill Contract、独立 Evaluator\]
+```mermaid
+flowchart LR
+    User["用户指令<br/>CLI / MCP execute_task"] --> Planner
 
-左侧的反馈只包含画面和机器人自身状态；仿真真实状态只流向 Evaluator，永远不回到 Agent。Tracing 贯穿全部模块，图中未画出。
+    subgraph Agent["Agent（LangGraph）"]
+        Observer --> Belief["Belief State"]
+        Belief --> Planner
+        Planner --> Guard["Action Guard"]
+        Guard --> Executor
+        Verifier --> Belief
+        Verifier -- "FAILURE / UNKNOWN" --> Recovery
+        Recovery --> Planner
+    end
+
+    Executor -- "Skill Contract<br/>符号化参数" --> Skills["技能层<br/>Fake / 瞬移 / Oracle 脚本"]
+    Skills --> Env["仿真环境"]
+    Env -- "相机画面 + 机器人自身状态" --> Observer
+    Env -- "操作前后画面" --> Verifier
+    Env -. "物体真实位姿（仅 Oracle 脚本技能）" .-> Skills
+    Env -. "仿真真实状态" .-> Evaluator["Evaluator<br/>独立评测器"]
+    Evaluator -. "故障注入" .-> Env
+```
+
+Agent 收到的反馈只包含画面和机器人自身状态（实线）；仿真真实状态只流向 Oracle 脚本技能和 Evaluator（虚线），永远不回到 Agent。Tracing 贯穿全部模块，图中未画出。
 
 ### 3.1 模块职责
 
@@ -132,7 +155,16 @@ class SkillResult:
 | Verification Success | Agent 的 Verifier | Agent 认为目标已经达成 |
 | Ground Truth Success | Evaluator | 仿真真实状态确认目标已达成 |
 
-虚报完成率就是“Verification Success 但 Ground Truth 失败”的比例。
+**虚报完成率（False Completion Rate）**：
+
+```
+虚报完成率 = Agent 报告任务完成、但 Ground Truth 失败的回合数 / 全部有效回合数
+```
+
+- 分母用全部有效回合（不含 2.2 中标记为无效的回合），这样每个回合都是一个二元结果，可以直接用 McNemar 做配对比较。
+- 另外报告“条件虚报率”：上式分子 / Agent 报告完成的回合数，用于说明 Agent 的“完成”声明有多可信。
+- 必须和 Task Success Rate 一起报告：Agent 从不声明完成也能让虚报完成率为 0。
+- “报告任务完成”的判定：有 Verifier 的配置（E002 起）以 Verifier 对最后一步给出 SUCCESS、Agent 输出完成为准；没有 Verifier 的配置（E000、E001）以计划中所有技能都 Execution Success、Agent 输出完成为准。
 
 **三种技能实现**：都实现同一个 Skill Contract，切换时上层代码不变。
 
@@ -178,6 +210,9 @@ Verifier 单独评测：Precision、Recall、误报率、漏检率、UNKNOWN 比
 ### 4.5 模型接入与成本预算
 
 - 统一的 Model Provider 接口，云端和本地模型可以切换。
+- **开发阶段（Phase 1～3）只用本地开源模型**，不产生 API 费用，版本固定、不限速。
+- **Phase 3 用 Verifier 评测集测完本地视觉-语言模型后，再决定正式实验是否使用云端 API**：本地模型指标可接受就继续用本地；不可接受再选定云端 API，先小批量测出每回合 token 用量，再设费用上限。
+- 本地模型受显存限制（24GB），选型时按此估算模型规模和量化方式。
 - 规划和视觉检查的成本分开记录。
 - 设置单任务和单次完整评测的费用上限，超出即停止。
 - ChatGPT Plus、Claude Pro 等订阅不包含 API 额度，API 需要单独计费。
@@ -224,13 +259,13 @@ Agent 只能看到真实机器人也能得到的信息；仿真的真实状态�
 | --- | --- | --- |
 | 仿真平台 | LIBERO / robosuite / ManiSkill3，Phase 0 定 | 见 6.2 |
 | Agent 编排 | LangGraph | 状态机、Belief State、恢复流程 |
-| 规划大模型 | 云端 API 为主，本地开源模型做对比 | 经 Model Provider 接口切换 |
-| 视觉检查 | 视觉-语言模型（云端或本地） | 三态输出，结构化结果 |
+| 规划大模型 | 开发期用本地开源模型；正式实验是否用云端 API 在 Phase 3 决定 | 经 Model Provider 接口切换，见 4.5 |
+| 视觉检查 | 视觉-语言模型，开发期用本地；云端与否在 Phase 3 决定 | 三态输出，结构化结果 |
 | 技能层 | Oracle-assisted 脚本技能 + Fake Skills | VLA 为可选扩展 |
 | 接入 | CLI + MCP Server | `execute_task` + 调试工具 |
 | 可观测性 | Langfuse 或同类 tracing 工具 | 每一步可回放 |
 | 统计 | Python（scipy / statsmodels） | Wilson 区间、McNemar 检验 |
-| 依赖管理 | conda 或 uv，锁定版本 | 保证可复现 |
+| 依赖管理 | conda，锁定版本 | 保证可复现；环境见 6.6 |
 
 ### 6.2 平台预研验证项
 
@@ -253,7 +288,7 @@ Agent 只能看到真实机器人也能得到的信息；仿真的真实状态�
 ### 6.3 开发环境
 
 - **系统**：Windows / Linux 双系统，Linux 装在三星 SSD 上，本项目只在原生 Linux 中开发。[LIBERO 只支持 Linux](https://huggingface.co/docs/lerobot/en/libero)。
-- **GPU**：RTX 5090（Blackwell 架构，sm\_120，32GB 显存）。
+- **GPU**：RTX 5090 D v2（Blackwell 架构，sm\_120，24GB 显存）。
 
 ### 6.4 RTX 5090 注意事项
 
@@ -271,6 +306,20 @@ free -h
 df -h ~
 python3 --version
 ```
+
+### 6.6 已确认的开发环境（2026-12-02）
+
+| 项目 | 版本 / 设置 |
+| --- | --- |
+| 系统 | Ubuntu 22.04.5 LTS |
+| 驱动 | NVIDIA 570.211.01，open 内核模块；CUDA 12.8 |
+| GPU | RTX 5090 D v2，24GB，compute capability 12.0 |
+| Python 环境 | conda 环境 `embodied_agent`，Python 3.10 |
+| PyTorch | torch 2.7.1+cu128，torchvision 0.22.1+cu128（未装 torchaudio，项目不涉及音频） |
+| 验证结果 | `torch.cuda.get_arch_list()` 含 sm\_120；GPU 矩阵乘法和 cuDNN 卷积正常 |
+| 环境隔离 | conda 环境变量 `PYTHONNOUSERSITE=1`，避免 `~/.local` 中的包混入 |
+
+安装经验：pip 使用清华 PyPI 镜像，PyTorch cu128 wheel 来自阿里云镜像；国内镜像直连下载，不经过本机代理，否则速度会慢很多。
 
 ## 七、评测体系与对比实验
 
@@ -291,7 +340,7 @@ python3 --version
 | E002 | E001 + 三态视觉检查 | 失败检测能力，虚报完成率变化 |
 | E003 | E002 + 规则恢复 | 传统恢复机制的效果 |
 | E004 | E002 + 大模型重规划 | 大模型恢复机制的效果 |
-| E005 | 云端模型 vs 本地模型 | 性能与成本权衡 |
+| E005 | 云端模型 vs 本地模型 | 性能与成本权衡（是否引入云端在 Phase 3 决定，见 4.5） |
 | E006 | VLA 执行器（可选） | 学习型技能扩展 |
 
 E003 与 E004 使用相同的观测条件、技能实现和执行预算。如果 E004 不如 E003，如实报告并分析原因。
@@ -302,7 +351,7 @@ E003 与 E004 使用相同的观测条件、技能实现和执行预算。如果
 | --- | --- |
 | Task Success Rate | 以 Ground Truth 计的任务成功率 |
 | Fault Recovery Rate | 注入故障后仍完成任务的比例 |
-| False Completion Rate | Agent 报告成功但实际失败的比例 |
+| False Completion Rate | Agent 报告完成但 Ground Truth 失败的回合 / 全部有效回合；另报条件虚报率，定义见 4.2 |
 | Verification Precision / Recall | Verifier 判断的准确程度与覆盖程度 |
 | UNKNOWN Rate | Verifier 无法判断的比例 |
 | Invalid Action Rate | 不满足前置条件的技能调用比例 |
@@ -322,13 +371,24 @@ E003 与 E004 使用相同的观测条件、技能实现和执行预算。如果
 
 先用最多两周做技术预研，约第 11 周发布 V1.0。每个阶段通过关卡才进入下一阶段，并把成果推到 GitHub。
 
-&#91;embedded content: 开发路线图 · Phase 0～5、每阶段关卡\]
+> 下表根据正文内容重建（原路线图图片未随文档保存），时间与关卡待核对。
+
+| 阶段 | 时间 | 主要内容 | 关卡（通过才进入下一阶段） |
+| --- | --- | --- | --- |
+| Phase 0 技术预研 | 第 1～2 周 | 环境搭建；候选平台安装；6.2 验证项逐条测试；单物体脚本抓放；一种故障注入；预研报告 | 6.2 必须项全部通过，选定平台；否则触发退出机制 |
+| Phase 1 技能层与评测基础 | 第 3～4 周 | Skill Contract 与 SkillResult；Fake / 瞬移 / Oracle 脚本技能（Observe、Move、Pick、Place）；Environment Adapter；Evaluator 读取真实状态并判定任务；故障注入模块 | 单技能成功率达到阈值（阈值在 Phase 0 后确定）；E000 在开发集上跑通 |
+| Phase 2 Agent 核心闭环 | 第 5～6 周 | LangGraph 状态机；Belief State、Planner、Action Guard、Executor；Model Provider 接入本地模型；信息泄漏检查单元测试 | Fake Environment 下各流程分支和预算上限测试通过；E001 在开发集上跑通 |
+| Phase 3 检查与恢复 | 第 7～8 周 | 三态 Verifier；用瞬移技能生成 Verifier 评测集并独立评测；规则恢复与大模型重规划；决定正式实验是否使用云端 API | Verifier 指标达到可用水平；E002～E004 在开发集上跑通 |
+| Phase 4 评测与发布 | 第 9～11 周 | 一条命令运行完整评测；在最终测试集上运行 E000～E005；统计分析；MCP Server 与 Claude Desktop 演示；README 与技术文章 | 2.3 验收标准全部满足，发布 V1.0 |
+| Phase 5 VLA 扩展（可选） | V1.0 之后 | 按 8.2 分三步接入 VLA；E006 | 不阻塞 V1.0 |
+
+第 12 周为缓冲。Open / Close Drawer 和 Stack 在核心闭环完成后视进度加入，不阻塞发布。
 
 Phase 0 的退出机制最重要：如果平台无法以合理成本实现稳定的基础技能，就换平台或简化场景，不在与核心问题无关的地方持续消耗时间。时间是参考，不为赶进度牺牲质量。
 
 ### 8.1 Phase 0 具体任务
 
-- [ ] 运行 6.5 的命令，确认 5090 驱动和 PyTorch cu128 可用。
+- [x] 运行 6.5 的命令，确认 5090 驱动和 PyTorch cu128 可用（结果见 6.6）。
 - [ ] 安装候选平台，用随机动作跑通一个场景并保存视频。
 - [ ] 按 6.2 的验证项逐条测试，记录结果。
 - [ ] 用脚本完成一次单物体抓放，统计成功率。
@@ -361,7 +421,7 @@ VLA 不阻塞 V1.0。按三步走：先复现已有模型的完整任务推理�
 ### 10.1 目录结构
 
 ```
-embodied-agent/
+embodied_agent/
 ├── agent/              # LangGraph 状态机
 │   ├── belief_state.py
 │   ├── planner.py
@@ -408,7 +468,7 @@ embodied-agent/
 | MCP Server 开发 | Phase 4 |
 | VLA 推理与微调（已有基础） | Phase 5 |
 
-## 十一、V1.0 → V1.1 变更记录
+## 十一、方案 V1.0 → V1.1 变更记录
 
 16 条评审意见全部处理：12 条完整采纳，4 条采纳但首版做轻（R04、R06、R13、R16），没有拒绝的。
 
@@ -435,10 +495,19 @@ embodied-agent/
 
 评审之外的新增：技能层加入瞬移技能这一中间层，用于提前开发 Verifier 和生成标注数据，见 2.1、4.2、4.3。
 
+### 11.1 启动后修订（2026-12-02）
+
+- GPU 参数更正为 RTX 5090 D v2、24GB 显存；新增 6.6 记录已确认的开发环境。
+- 补回丢失的架构图（改为 Mermaid）和路线图（改为表格，待核对）。
+- 明确虚报完成率的分母，以及无 Verifier 配置下“报告完成”的判定，见 4.2、7.3。
+- 模型策略：开发期只用本地模型，Phase 3 评测 Verifier 后再决定是否使用云端 API，见 4.5、6.1、十二。
+- 依赖管理定为 conda；区分“方案版本”和“软件发布版本”；目录名与仓库一致。
+
 ## 十二、启动前待确认事项
 
-- [ ] 运行 6.5 的命令，确认 5090 驱动为 open 版本且工作正常。
-- [ ] 选定规划大模型的云端 API，设定单任务和单次评测的费用上限。
+- [x] 运行 6.5 的命令，确认 5090 驱动为 open 版本且工作正常。
+- [x] 模型策略：开发期使用本地模型，不需要先选定云端 API。
+- [ ] Phase 3 评测 Verifier 后，决定正式实验是否使用云端 API；如使用，选定 API 并设定单任务和单次评测的费用上限。
 - [ ] 确定项目名称和 GitHub 仓库。
 - [ ] 确认 Local RAG Knowledge Base 的处理方式：暂停，或作为次要项目。
 - [ ] Phase 0 结束时，根据预研结果确定平台，并复核 4.4 的初始预算数值。
