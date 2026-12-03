@@ -254,11 +254,18 @@ Agent 只能看到真实机器人也能得到的信息；仿真的真实状态�
 
 仿真平台在 Phase 0 通过预研确定。**预研结论：选定 LIBERO**，robosuite 和 LIBERO 都通过了全部必须项。详见 `phase0/REPORT.md`。
 
+平台分工：
+
+- **LIBERO 是标准平台**：正式的任务、场景、初始状态和成功判定都用 LIBERO，开发集、最终测试集和 E000～E006 的实验结果都只在 LIBERO 上产生。
+- **技能、状态读取和故障注入在 LIBERO 的底层 robosuite/MuJoCo 接口上实现**：LIBERO 本身不提供这些能力。
+- **自定义 robosuite 方块场景（`SortCubes`）只做辅助**：用于单元测试、故障机制调试和回归测试，结果不计入正式实验。
+  - 它必须与 LIBERO 跑在同一环境（`libero`，robosuite 1.4.0），共用同一套 Environment Adapter、技能和故障注入代码。Phase 0 的版本基于 robosuite 1.5.2，Phase 1 中迁移。
+
 ### 6.1 技术选型
 
 | 模块 | 选型 | 说明 |
 | --- | --- | --- |
-| 仿真平台 | LIBERO（hf-libero 0.1.5，底层 robosuite 1.4.0） | Phase 0 选定，见 6.2 |
+| 仿真平台 | LIBERO（hf-libero 0.1.5，底层 robosuite 1.4.0） | Phase 0 选定，见 6.2；方块场景只用于测试，见本节开头 |
 | Agent 编排 | LangGraph | 状态机、Belief State、恢复流程 |
 | 规划大模型 | 开发期用本地开源模型；正式实验是否用云端 API 在 Phase 3 决定 | 经 Model Provider 接口切换，见 4.5 |
 | 视觉检查 | 视觉-语言模型，开发期用本地；云端与否在 Phase 3 决定 | 三态输出，结构化结果 |
@@ -325,7 +332,7 @@ python3 --version
 | PyTorch | torch 2.7.1+cu128，torchvision 0.22.1+cu128（未装 torchaudio，项目不涉及音频） |
 | 验证结果 | `torch.cuda.get_arch_list()` 含 sm\_120；GPU 矩阵乘法和 cuDNN 卷积正常 |
 | 环境隔离 | conda 环境变量 `PYTHONNOUSERSITE=1`，避免 `~/.local` 中的包混入 |
-| 仿真（主环境） | robosuite 1.5.2 + mujoco 3.3.7（mujoco 3.17 与 robosuite 1.5.2 不兼容）；`MUJOCO_GL=egl` |
+| 仿真（主环境） | robosuite 1.5.2 + mujoco 3.3.7（mujoco 3.17 与 robosuite 1.5.2 不兼容）；`MUJOCO_GL=egl`。仅保留给 Phase 0 的 robosuite 脚本，后续仿真代码不在此环境运行 |
 | 仿真（LIBERO） | conda 环境 `libero`，Python 3.10：hf-libero 0.1.5（`--no-deps` 安装）+ robosuite 1.4.0 + mujoco 3.3.7 + torch 2.7.1+cpu；场景资源在 `~/.cache/libero/assets` |
 
 安装经验：pip 使用清华 PyPI 镜像，PyTorch cu128 wheel 来自阿里云镜像；国内镜像直连下载，不经过本机代理，否则速度会慢很多。
