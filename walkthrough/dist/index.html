@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="跟着真实仿真录像看懂具身任务 Agent 如何执行、检查和恢复。">
+<title>具身任务 Agent · 实验导览</title>
+<link rel="stylesheet" href="style.css">
+<script src="walkthrough.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="wrap top-inner"><strong><span class="mark" aria-hidden="true"></span>具身任务 Agent</strong><nav aria-label="页面导航"><a href="#watch">看录像</a><a href="#roles">认识模块</a></nav></div></header>
+<main class="wrap">
+  <section class="intro">
+    <p class="eyebrow">从一段真实仿真录像开始</p>
+    <h1>机器人抓不住，<br>接下来怎么办？</h1>
+    <p>这个项目研究机械臂如何完成多步指令、发现执行失败，并决定怎样补救。先看一次正常抓放，再比较同一个滑落故障的两种结局。</p>
+  </section>
+  <section id="watch" aria-labelledby="watch-title">
+    <div class="section-head"><h2 id="watch-title">观看实验</h2><span>项目原始仿真录像</span></div>
+    <div class="choices" role="group" aria-label="选择实验录像">
+      <button data-case="normal" aria-pressed="true"><span>LIBERO</span>正常抓放</button>
+      <button data-case="fail" aria-pressed="false"><span>robosuite</span>滑落后不重试</button>
+      <button data-case="recover" aria-pressed="false"><span>robosuite</span>滑落后重试</button>
+    </div>
+    <div class="viewer">
+      <div class="screen">
+        <div class="cameras"><span>场景相机</span><span>夹爪相机</span></div>
+        <video id="recording" controls playsinline preload="metadata" poster="media/normal.jpg" src="media/normal.mp4" aria-label="仿真实验录像"></video>
+      </div>
+      <div class="notes">
+        <p id="source" class="eyebrow">LIBERO · Phase 0</p>
+        <h3 id="clip-title">把两件物品放进篮子</h3>
+        <p id="clip-detail">从左边看机械臂相对桌面的位置，从右边看夹爪附近发生了什么。</p>
+        <p id="media-error" role="alert" hidden>视频加载失败。可尝试直接打开<a id="direct-video" href="media/normal.mp4">当前 MP4</a>。</p>
+        <p class="chapter-label">跳到关键画面</p>
+        <div id="chapters" class="chapters" aria-label="录像章节"></div>
+        <p id="chapter-note" class="chapter-note" role="status"></p>
+      </div>
+    </div>
+    <p class="context">两段方块滑落录像使用相同回合种子。它们展示的是 Phase 0 的脚本实验。录像中的机械臂动作和重试由脚本控制。</p>
+  </section>
+  <section id="roles" aria-labelledby="roles-title" class="lower">
+    <div class="section-head"><h2 id="roles-title">谁在做什么？</h2></div>
+    <div class="role-grid">
+      <details><summary>LIBERO 和 robosuite</summary><p>LIBERO 给出家居场景、任务指令和完成条件。robosuite 提供机械臂控制与相机接口，也可以独立运行，例如录像里的方块场景。</p></details>
+      <details><summary>技能和 Agent</summary><p>技能负责动手，例如抓起杯子、把杯子放下。Agent 负责安排先后顺序，并在检查结果后决定继续、重试或改计划。</p></details>
+      <details><summary>检查和评测</summary><p>Agent 根据相机和机器人自身信息做判断。评测器可以读仿真里的真实状态，用来复核完成情况，也可以按计划制造故障。</p></details>
+    </div>
+    <div class="lesson">
+      <p class="eyebrow">看完录像想一想</p>
+      <h3>夹爪张开了，能判定任务成功吗？</h3>
+      <details><summary>查看解释</summary><p>还要检查物体是否真的落在目标位置。比如放杯子时，杯子可能被放到了盘沿并倒下。Phase 1 的评测会检查物体是否已经松手、是否满足目标位置条件，以及盘子或桌面区域里的物体是否过度倾斜。</p></details>
+    </div>
+  </section>
+</main>
+<footer class="wrap">录像来自本项目 Phase 0 · 评测规则参照 Phase 1 进度记录</footer>
+</body>
+</html>

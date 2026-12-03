@@ -1,0 +1,57 @@
+:root{color-scheme:dark;--bg:#111517;--panel:#1a2024;--edge:#343f44;--text:#eff3ee;--muted:#b3c0bd;--accent:#c9f68d;--ink:#151c12}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.65 system-ui,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+.wrap{width:min(1180px,calc(100% - 48px));margin-inline:auto}
+.top{border-bottom:1px solid var(--edge)}
+.top-inner,.section-head,.cameras{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.top-inner{min-height:64px}
+.top-inner strong{display:flex;align-items:center;gap:.65rem}
+.mark{display:inline-block;width:.75rem;height:.75rem;background:var(--accent);transform:rotate(45deg);border-radius:2px}
+nav{display:flex;gap:1.25rem}
+a{color:var(--accent);text-underline-offset:.2em}
+nav a{color:var(--muted);text-decoration:none}
+nav a:hover{color:var(--accent)}
+.intro{padding:clamp(2rem,5vw,4.75rem) 0 2.5rem}
+.eyebrow{font-size:.875rem;color:var(--accent);margin:0 0 .6rem}
+h1,h2,h3{line-height:1.2;margin:0;text-wrap:balance}
+h1{font-size:clamp(2.7rem,6vw,5rem);letter-spacing:-.045em}
+h2{font-size:1.6rem}
+h3{font-size:1.3rem}
+.intro>p:last-child{max-width:42rem;margin:1.25rem 0 0;color:var(--muted);font-size:1.125rem}
+.section-head{margin-bottom:.85rem}
+.section-head>span,.context,footer{color:var(--muted);font-size:.875rem}
+.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:.55rem;margin-bottom:.75rem}
+button,summary{cursor:pointer}
+button{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,summary:focus-visible,video:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.choices button,.chapters button{border:1px solid var(--edge);background:var(--panel);border-radius:8px;text-align:left}
+.choices button{padding:.56rem .85rem;font-weight:650}
+.choices button span{display:block;font-size:.875rem;font-weight:450;color:var(--muted)}
+.choices button[aria-pressed=true]{color:var(--ink);background:var(--accent);border-color:var(--accent)}
+.choices button[aria-pressed=true] span{color:#35452b}
+.choices button:hover,.chapters button:hover{border-color:var(--accent)}
+.viewer{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(245px,1fr);background:var(--panel);border:1px solid var(--edge);border-radius:12px;overflow:hidden}
+.screen{min-width:0;background:#080b0d;align-self:start}
+.cameras{padding:.43rem .65rem;gap:0;color:#d2dcd8;font-size:.875rem}
+.cameras span{width:50%;text-align:center}
+.cameras span+span{border-left:1px solid var(--edge)}
+video{display:block;width:100%;aspect-ratio:2/1;background:#080b0d;object-fit:contain}
+.notes{padding:1rem 1.15rem;border-left:1px solid var(--edge)}
+.notes>p:not(.eyebrow){margin:.65rem 0;color:var(--muted)}
+.notes .chapter-label{font-size:.875rem;margin-top:.95rem!important}
+.chapters{display:grid;gap:.35rem}
+.chapters button{display:flex;gap:.7rem;align-items:center;padding:.35rem .6rem;min-height:44px}
+.chapters button[aria-current=true]{border-color:var(--accent);background:#263224}
+.chapters time{color:var(--accent);font-variant-numeric:tabular-nums;font-size:.875rem}
+.chapter-note{min-height:2.8em;font-size:.875rem}
+.context{margin:.65rem 0 0}
+.lower{margin-top:3rem}
+.role-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.65rem}
+details{border:1px solid var(--edge);border-radius:8px;padding:.65rem .9rem;background:var(--panel)}
+summary{font-weight:650;min-height:36px;padding-top:.2rem}
+details p{margin:.4rem 0 .2rem;color:var(--muted)}
+.lesson{margin:1.5rem 0 2.75rem;padding:1.15rem 1.3rem;border-inline-start:3px solid var(--accent);background:var(--panel)}
+.lesson details{margin-top:.65rem;padding:.15rem 0;border:0}
+footer{padding:1.2rem 0;border-top:1px solid var(--edge)}
+@media(max-width:780px){.viewer,.role-grid{grid-template-columns:1fr}.notes{border-left:0;border-top:1px solid var(--edge)}}
+@media(max-width:460px){.wrap{width:calc(100% - 28px)}.top-inner{gap:.55rem}.top-inner strong,nav{font-size:.875rem}nav{gap:.55rem}.choices{gap:.3rem}.choices button{padding:.5rem .35rem;font-size:.875rem}.choices button span{font-size:.78rem}}
