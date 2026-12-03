@@ -213,6 +213,7 @@ Verifier 单独评测：Precision、Recall、误报率、漏检率、UNKNOWN 比
 - **开发阶段（Phase 1～3）只用本地开源模型**，不产生 API 费用，版本固定、不限速。
 - **Phase 3 用 Verifier 评测集测完本地视觉-语言模型后，再决定正式实验是否使用云端 API**：本地模型指标可接受就继续用本地；不可接受再选定云端 API，先小批量测出每回合 token 用量，再设费用上限。
 - 本地模型受显存限制（24GB），选型时按此估算模型规模和量化方式。
+- 本地模型作为独立进程或服务运行，Agent 通过 Model Provider 接口调用，不与仿真共用 Python 环境（LIBERO 环境只装了 CPU 版 torch）。这一方式在 Phase 2 确认。
 - 规划和视觉检查的成本分开记录。
 - 设置单任务和单次完整评测的费用上限，超出即停止。
 - ChatGPT Plus、Claude Pro 等订阅不包含 API 额度，API 需要单独计费。
@@ -251,13 +252,13 @@ Agent 只能看到真实机器人也能得到的信息；仿真的真实状态�
 
 ## 六、技术选型、平台预研与开发环境
 
-仿真平台在 Phase 0 通过预研确定。LIBERO 是首选候选，但不因为它有现成的 VLA 评测就预先选定。
+仿真平台在 Phase 0 通过预研确定。**预研结论：选定 LIBERO**，robosuite 和 LIBERO 都通过了全部必须项。详见 `phase0/REPORT.md`。
 
 ### 6.1 技术选型
 
 | 模块 | 选型 | 说明 |
 | --- | --- | --- |
-| 仿真平台 | LIBERO / robosuite / ManiSkill3，Phase 0 定 | 见 6.2 |
+| 仿真平台 | LIBERO（hf-libero 0.1.5，底层 robosuite 1.4.0） | Phase 0 选定，见 6.2 |
 | Agent 编排 | LangGraph | 状态机、Belief State、恢复流程 |
 | 规划大模型 | 开发期用本地开源模型；正式实验是否用云端 API 在 Phase 3 决定 | 经 Model Provider 接口切换，见 4.5 |
 | 视觉检查 | 视觉-语言模型，开发期用本地；云端与否在 Phase 3 决定 | 三态输出，结构化结果 |
@@ -285,6 +286,12 @@ Agent 只能看到真实机器人也能得到的信息；仿真的真实状态�
 
 另加一项必须验证：能否在运行时直接设置物体位姿，这是瞬移技能和部分故障注入的前提。
 
+**预研结果（2026-12-03）**：
+
+- robosuite 和 LIBERO 都通过了全部必须项，包括另加的这一项。
+- 已有 VLA 模型接入推迟到 Phase 5。
+- 前两个候选已满足要求，ManiSkill3 未测。
+
 ### 6.3 开发环境
 
 - **系统**：Windows / Linux 双系统，Linux 装在三星 SSD 上，本项目只在原生 Linux 中开发。[LIBERO 只支持 Linux](https://huggingface.co/docs/lerobot/en/libero)。
@@ -294,7 +301,7 @@ Agent 只能看到真实机器人也能得到的信息；仿真的真实状态�
 
 - **驱动必须用 open 内核模块**，如 Ubuntu 上的 `nvidia-driver-570-open` 或更新版本；装成闭源模块会出现“No devices were found”。（[NVIDIA 论坛](https://forums.developer.nvidia.com/t/nvidia-rtx-5090-not-detected-by-nvidia-smi-on-ubuntu-server-24-04/327409?page=3)）
 - **PyTorch 必须是 2.7 及以上的 cu128 版本**，旧版本会报 “sm\_120 is not compatible” 或 “no kernel image is available”。
-- **LIBERO 原版环境不能照搬**：原仓库指定 Python 3.8 和 torch 1.11 + CUDA 11.3。改用 LeRobot 集成的版本，或在新版 PyTorch 环境中手动安装。
+- **LIBERO 原版环境不能照搬**：原仓库指定 Python 3.8 和 torch 1.11 + CUDA 11.3。实际采用 Hugging Face 维护的 hf-libero，装在 Python 3.10 的独立环境中，见 6.6。
 - **脚本技能和仿真不依赖 CUDA**：遇到兼容问题时，可先用 CPU 渲染（`MUJOCO_GL=osmesa`）推进。
 
 ### 6.5 环境检查命令
@@ -318,6 +325,8 @@ python3 --version
 | PyTorch | torch 2.7.1+cu128，torchvision 0.22.1+cu128（未装 torchaudio，项目不涉及音频） |
 | 验证结果 | `torch.cuda.get_arch_list()` 含 sm\_120；GPU 矩阵乘法和 cuDNN 卷积正常 |
 | 环境隔离 | conda 环境变量 `PYTHONNOUSERSITE=1`，避免 `~/.local` 中的包混入 |
+| 仿真（主环境） | robosuite 1.5.2 + mujoco 3.3.7（mujoco 3.17 与 robosuite 1.5.2 不兼容）；`MUJOCO_GL=egl` |
+| 仿真（LIBERO） | conda 环境 `libero`，Python 3.10：hf-libero 0.1.5（`--no-deps` 安装）+ robosuite 1.4.0 + mujoco 3.3.7 + torch 2.7.1+cpu；场景资源在 `~/.cache/libero/assets` |
 
 安装经验：pip 使用清华 PyPI 镜像，PyTorch cu128 wheel 来自阿里云镜像；国内镜像直连下载，不经过本机代理，否则速度会慢很多。
 
@@ -376,7 +385,7 @@ E003 与 E004 使用相同的观测条件、技能实现和执行预算。如果
 | 阶段 | 时间 | 主要内容 | 关卡（通过才进入下一阶段） |
 | --- | --- | --- | --- |
 | Phase 0 技术预研 | 第 1～2 周 | 环境搭建；候选平台安装；6.2 验证项逐条测试；单物体脚本抓放；一种故障注入；预研报告 | 6.2 必须项全部通过，选定平台；否则触发退出机制 |
-| Phase 1 技能层与评测基础 | 第 3～4 周 | Skill Contract 与 SkillResult；Fake / 瞬移 / Oracle 脚本技能（Observe、Move、Pick、Place）；Environment Adapter；Evaluator 读取真实状态并判定任务；故障注入模块 | 单技能成功率达到阈值（阈值在 Phase 0 后确定）；E000 在开发集上跑通 |
+| Phase 1 技能层与评测基础 | 第 3～4 周 | Skill Contract 与 SkillResult；Fake / 瞬移 / Oracle 脚本技能（Observe、Move、Pick、Place）；Environment Adapter；Evaluator 读取真实状态并判定任务；故障注入模块 | 在选定的开发任务上，每个脚本技能成功率不低于 95%；E000 在开发集上跑通 |
 | Phase 2 Agent 核心闭环 | 第 5～6 周 | LangGraph 状态机；Belief State、Planner、Action Guard、Executor；Model Provider 接入本地模型；信息泄漏检查单元测试 | Fake Environment 下各流程分支和预算上限测试通过；E001 在开发集上跑通 |
 | Phase 3 检查与恢复 | 第 7～8 周 | 三态 Verifier；用瞬移技能生成 Verifier 评测集并独立评测；规则恢复与大模型重规划；决定正式实验是否使用云端 API | Verifier 指标达到可用水平；E002～E004 在开发集上跑通 |
 | Phase 4 评测与发布 | 第 9～11 周 | 一条命令运行完整评测；在最终测试集上运行 E000～E005；统计分析；MCP Server 与 Claude Desktop 演示；README 与技术文章 | 2.3 验收标准全部满足，发布 V1.0 |
@@ -389,11 +398,11 @@ Phase 0 的退出机制最重要：如果平台无法以合理成本实现稳定
 ### 8.1 Phase 0 具体任务
 
 - [x] 运行 6.5 的命令，确认 5090 驱动和 PyTorch cu128 可用（结果见 6.6）。
-- [ ] 安装候选平台，用随机动作跑通一个场景并保存视频。
-- [ ] 按 6.2 的验证项逐条测试，记录结果。
-- [ ] 用脚本完成一次单物体抓放，统计成功率。
-- [ ] 实现一种运行时故障注入，如抓取后让物体滑落。
-- [ ] 写预研报告，结论为“选定某平台”或“触发退出机制”。
+- [x] 安装候选平台，用随机动作跑通一个场景并保存视频（robosuite、LIBERO）。
+- [x] 按 6.2 的验证项逐条测试，记录结果（`phase0/REPORT.md`）。
+- [x] 用脚本完成一次单物体抓放，统计成功率（robosuite 100/100）。
+- [x] 实现一种运行时故障注入，如抓取后让物体滑落（滑落、目标被挪动）。
+- [x] 写预研报告：选定 LIBERO（`phase0/REPORT.md` 开头的“结论”）。
 
 ### 8.2 VLA 分阶段接入
 
@@ -503,6 +512,15 @@ embodied_agent/
 - 模型策略：开发期只用本地模型，Phase 3 评测 Verifier 后再决定是否使用云端 API，见 4.5、6.1、十二。
 - 依赖管理定为 conda；区分“方案版本”和“软件发布版本”；目录名与仓库一致。
 
+### 11.2 Phase 0 结论（2026-12-03）
+
+- 仿真平台选定 LIBERO，见 6.1、6.2，以及 `phase0/REPORT.md` 开头的“结论”。
+- 已有 VLA 接入推迟到 Phase 5。
+- 4.4 的单技能重试 2 次在故障测试中已足够，暂不调整；单任务最多重规划 3 次，在 Phase 3 验证后再定。
+- 6.6 补充仿真环境记录。
+- Phase 1 关卡定为：在选定的开发任务上，每个脚本技能成功率不低于 95%，见第八节。
+- 本地模型作为独立进程或服务运行，通过 Model Provider 接口调用，Phase 2 确认，见 4.5。
+
 ## 十二、启动前待确认事项
 
 - [x] 运行 6.5 的命令，确认 5090 驱动为 open 版本且工作正常。
@@ -510,4 +528,4 @@ embodied_agent/
 - [ ] Phase 3 评测 Verifier 后，决定正式实验是否使用云端 API；如使用，选定 API 并设定单任务和单次评测的费用上限。
 - [ ] 确定项目名称和 GitHub 仓库。
 - [ ] 确认 Local RAG Knowledge Base 的处理方式：暂停，或作为次要项目。
-- [ ] Phase 0 结束时，根据预研结果确定平台，并复核 4.4 的初始预算数值。
+- [x] Phase 0 结束时，根据预研结果确定平台，并复核 4.4 的初始预算数值：选定 LIBERO；单技能重试上限维持 2 次，重规划上限在 Phase 3 再定。

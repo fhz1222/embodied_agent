@@ -29,7 +29,8 @@ class Arm:
         self.env = env
         self.sim = env.sim
         robot = env.robots[0]
-        self.site = robot.eef_site_id["right"]
+        sid = robot.eef_site_id          # robosuite 1.5 是 {"right": id}，1.4（LIBERO）是 int
+        self.site = sid["right"] if isinstance(sid, dict) else sid
         base = self.sim.model.body_name2id(robot.robot_model.root_body)
         self.base_R = self.sim.data.body_xmat[base].reshape(3, 3).copy()
         self.gripper = None
