@@ -1,2 +1,5 @@
 phase0/outputs/
 __pycache__/
+outputs/
+phase1/feasibility/outputs/videos/
+.pytest_cache/

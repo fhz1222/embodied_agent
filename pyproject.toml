@@ -1,0 +1,12 @@
+[project]
+name = "embodied-agent"
+version = "0.1.0"
+description = "具身任务 Agent：可靠执行与自主恢复"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = [
+    "libero: 需要 LIBERO 仿真（conda 环境 libero），较慢",
+]
